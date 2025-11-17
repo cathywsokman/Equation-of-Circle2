@@ -1,0 +1,779 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>平面直角坐標系與圓 (總積分挑戰版)</title>
+    <style>
+        body {
+            font-family: "Microsoft JhengHei", Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            background-color: #f4f4f4;
+            margin: 0;
+            /* 移除 touch-action: none 以恢復頁面滾動 */
+            -webkit-user-select: none; /* 防止文字選擇 */
+            user-select: none;
+            /* 確保頁面有足夠高度以支持滾動 */
+            min-height: 100vh;
+        }
+        h1 { 
+            color: #333; 
+            margin: 10px 0;
+            text-align: center;
+        }
+        #main-container {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 20px;
+            padding: 20px;
+            width: 100%;
+            max-width: 1200px;
+            margin-bottom: 20px; /* 確保底部有空間 */
+        }
+        #canvas-container {
+            border: 2px solid #333;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+            background-color: white;
+            overflow: hidden; /* 防止畫布溢出 */
+            max-width: 100%; /* 響應式寬度 */
+        }
+        #controls {
+            width: 350px;
+            max-width: 90vw; /* 在移動設備上限制最大寬度 */
+            padding: 15px;
+            background: #fff;
+            border-radius: 8px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+        /* 總積分顯示區 */
+        .score-display {
+            background-color: #333;
+            color: #fff;
+            padding: 10px;
+            border-radius: 4px;
+            text-align: center;
+            font-size: 18px;
+            font-weight: bold;
+            margin-bottom: 10px;
+        }
+        .score-number {
+            color: #ffc107;
+            font-size: 24px;
+            margin-left: 5px;
+        }
+
+        .header-row {
+            font-weight: bold;
+            margin-bottom: 5px;
+        }
+        .input-group {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            margin-bottom: 5px;
+        }
+        .color-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            flex-shrink: 0;
+        }
+        .input-group input[type="text"] {
+            flex-grow: 1;
+            width: 100px;
+            padding: 5px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+        }
+        /* 答對時的樣式 (鎖定) */
+        .input-group input[type="text"].solved {
+            background-color: #d4edda;
+            border-color: #28a745;
+            color: #155724;
+            /* 視覺上變灰，實際鎖定由 JS 的 disabled 屬性控制 */
+            cursor: not-allowed;
+        }
+        .input-group button {
+            padding: 5px 8px;
+            font-size: 12px;
+            cursor: pointer;
+            border: none;
+            border-radius: 4px;
+            background-color: #007bff;
+            color: white;
+            white-space: nowrap;
+        }
+        .input-group .clear-btn { background-color: #dc3545; }
+        
+        .separator {
+            border-top: 1px solid #eee;
+            margin: 10px 0;
+        }
+        #random-controls {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        #random-controls button, #upload-label {
+            padding: 10px;
+            font-size: 14px;
+            cursor: pointer;
+            border: none;
+            border-radius: 4px;
+            background-color: #28a745;
+            color: white;
+            text-align: center;
+        }
+        #upload-label { background-color: #17a2b8; }
+        
+        /* 重設按鈕樣式 */
+        #reset-game-btn { 
+            background-color: #dc3545; 
+            color: white; 
+            margin-top: 5px;
+        }
+        
+        #clear-random-btn { background-color: #ffc107; color: #333; }
+        input[type="file"] { display: none; }
+        
+        /* 響應式調整 */
+        @media (max-width: 768px) {
+            #main-container {
+                flex-direction: column;
+                align-items: center;
+            }
+            #canvas-container {
+                order: -1; /* 在移動設備上讓畫布顯示在頂部 */
+            }
+            #controls {
+                width: 100%;
+                max-width: 500px;
+            }
+            h1 {
+                font-size: 1.5rem;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <h1>互動式坐標系 - 總積分挑戰</h1>
+
+    <div id="main-container">
+        <div id="controls">
+            <div class="score-display">
+                總積分: <span id="total-score" class="score-number">0</span>
+            </div>
+
+            <div class="header-row">
+                <span>1. 輸入圓方程</span>
+            </div>
+            <div id="user-circles-controls"></div>
+            
+            <div class="separator"></div>
+
+            <h3>2. 隨機生成 (新回合)</h3>
+            <div id="random-controls">
+                <button id="start-random-btn">開始生成 (新回合)</button>
+                <button id="reset-game-btn">重設 (積分歸零)</button>
+            </div>
+        </div>
+
+        <div id="canvas-container">
+            <canvas id="coord-canvas" width="800" height="600"></canvas>
+        </div>
+    </div>
+
+    <script>
+        window.addEventListener('DOMContentLoaded', () => {
+            // ===================================
+            // 1. 變數初始化
+            // ===================================
+            const canvas = document.getElementById('coord-canvas');
+            const ctx = canvas.getContext('2d');
+            const totalScoreSpan = document.getElementById('total-score');
+
+            // 坐標系狀態
+            let scale = 15; 
+            let offsetX = canvas.width / 2;
+            let offsetY = canvas.height / 2;
+            let isDragging = false;
+            let lastMouseX = 0;
+            let lastMouseY = 0;
+
+            // 觸控縮放相關變量
+            let initialPinchDistance = 0;
+            let initialScale = 1;
+            let initialOffsetX = 0;
+            let initialOffsetY = 0;
+            let isPinching = false;
+
+            // 圓形狀態
+            const userCircleColors = ['red', 'orange', 'blue', 'green', 'black', 'purple'];
+            let userCircles = new Array(6).fill(null); 
+            let randomCircles = []; 
+            let uploadedImage = null;
+
+            // 積分遊戲狀態 (修改為單一總分)
+            let globalScore = 0; 
+            let roundSolvedStatus = [false, false, false, false, false, false]; // 本回合每色是否已解
+            let roundSolvedCount = 0; // 本回合已解出的順序計數 (第幾個解出的)
+
+            // 隨機生成常數
+            const possible_r_squared = [1, 2, 4, 5, 8, 9, 10, 13, 16, 17, 18];
+            const int_r_squared = [1, 4, 9, 16];
+
+            // 預先加載默認圖片
+            uploadedImage = new Image();
+            uploadedImage.onload = () => {
+                console.log("默認圖片加載完成");
+                draw();
+            };
+            uploadedImage.src = 'kylogo.jpg'; // 使用附件圖片
+
+            // ===================================
+            // 2. 生成輸入欄位 (DOM)
+            // ===================================
+            const userControlsContainer = document.getElementById('user-circles-controls');
+            
+            // 動態建立輸入框
+            userCircleColors.forEach((color, index) => {
+                const group = document.createElement('div');
+                group.className = 'input-group';
+                // 移除個別積分格，改為純輸入
+                group.innerHTML = `
+                    <span class="color-dot" style="background-color: ${color};"></span>
+                    <input type="text" id="eq-${color}" data-index="${index}" placeholder="...">
+                    <button data-index="${index}" data-color="${color}" class="draw-btn">繪製</button>
+                    <button data-index="${index}" class="clear-btn">清除</button>
+                `;
+                userControlsContainer.appendChild(group);
+            });
+
+            // ===================================
+            // 3. 方程式解析與積分邏輯
+            // ===================================
+
+            function parseEquation(eqString) {
+                try {
+                    if (!eqString) return null;
+                    // 全形轉半形
+                    let s = eqString
+                        .replace(/[\uff01-\uff5e]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+                        .replace(/\s+/g, '');
+
+                    const parts = s.split('=');
+                    if (parts.length !== 2) return null;
+
+                    const r_squared = parseFloat(parts[1]);
+                    if (isNaN(r_squared) || r_squared < 0) return null;
+                    const radius = Math.sqrt(r_squared);
+
+                    const equation_left = parts[0];
+                    let a = 0, b = 0;
+
+                    let x_match = equation_left.match(/(\(x([+-][\d\.]+)\)\^2|x\^2)/);
+                    if (x_match) {
+                        if (x_match[2]) a = -parseFloat(x_match[2]);
+                    } else return null;
+
+                    let y_match = equation_left.match(/(\(y([+-][\d\.]+)\)\^2|y\^2)/);
+                    if (y_match) {
+                        if (y_match[2]) b = -parseFloat(y_match[2]);
+                    } else return null;
+                    
+                    const constructed1 = x_match[1] + '+' + y_match[1];
+                    const constructed2 = y_match[1] + '+' + x_match[1];
+                    if (equation_left !== constructed1 && equation_left !== constructed2) return null;
+
+                    return { center: { x: a, y: b }, radius: radius };
+                } catch (error) {
+                    return null;
+                }
+            }
+
+            /**
+             * 檢查答案並計算積分 (核心修改)
+             */
+            function checkAnswerAndScore(index, color, userCircle, inputElement) {
+                // 1. 如果沒有題目，不計分
+                if (randomCircles.length === 0) return;
+                
+                // 2. 如果該欄位已經在本回合答對過，則直接返回 (防止重複加分)
+                if (roundSolvedStatus[index]) return;
+
+                const target = randomCircles.find(c => c.color === color);
+                if (!target) return;
+
+                // 比對 (允許極小誤差)
+                const epsilon = 0.01;
+                const sameX = Math.abs(userCircle.center.x - target.center.x) < epsilon;
+                const sameY = Math.abs(userCircle.center.y - target.center.y) < epsilon;
+                const sameR = Math.abs(userCircle.radius - target.radius) < epsilon;
+
+                if (sameX && sameY && sameR) {
+                    // --- 答對邏輯 ---
+                    roundSolvedCount++; // 這是本回合第幾個答對的？
+                    
+                    // 計分方式修改：第1次+1, 第2次+2 ...
+                    const pointsToAdd = roundSolvedCount; 
+                    globalScore += pointsToAdd;
+                    
+                    // 更新總分顯示
+                    totalScoreSpan.textContent = globalScore;
+                    
+                    // 標記此色已解
+                    roundSolvedStatus[index] = true;
+                    
+                    // 鎖定輸入欄位
+                    if (inputElement) {
+                        inputElement.classList.add('solved');
+                        inputElement.disabled = true; // 禁止再次編輯
+                    }
+
+                    // 檢查是否全數通過
+                    if (roundSolvedCount === 6) {
+                        setTimeout(() => alert(`太棒了！回合結束！\n您完成了所有圓形。`), 100);
+                    }
+                }
+            }
+
+            // 事件監聽：按鈕點擊 (繪製/清除)
+            userControlsContainer.addEventListener('click', (e) => {
+                const target = e.target;
+                const indexStr = target.dataset.index;
+                if (indexStr === undefined) return;
+                const index = parseInt(indexStr);
+
+                if (target.classList.contains('draw-btn')) {
+                    const color = target.dataset.color;
+                    const input = document.getElementById(`eq-${color}`);
+                    
+                    // 如果已鎖定，不執行任何動作 (雙重保險)
+                    if (input.disabled) return;
+
+                    const parsed = parseEquation(input.value);
+                    
+                    if (parsed) {
+                        userCircles[index] = { ...parsed, color: color };
+                        draw(); 
+                        // 檢查並計分
+                        checkAnswerAndScore(index, color, parsed, input);
+                    } else {
+                        alert('方程式格式錯誤');
+                        userCircles[index] = null;
+                        draw();
+                    }
+
+                } else if (target.classList.contains('clear-btn')) {
+                    // 如果已鎖定，不允許清除圓形 (保留正確答案在畫面上)
+                    const input = document.getElementById(`eq-${userCircleColors[index]}`);
+                    if (input.disabled) return;
+
+                    userCircles[index] = null;
+                    draw();
+                }
+            });
+
+            // ===================================
+            // 4. 繪圖邏輯
+            // ===================================
+
+            function draw() {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                ctx.save();
+                ctx.translate(offsetX, offsetY);
+                ctx.scale(scale, scale);
+
+                const worldLeft = (0 - offsetX) / scale;
+                const worldRight = (canvas.width - offsetX) / scale;
+                const worldTop = (0 - offsetY) / scale;
+                const worldBottom = (canvas.height - offsetY) / scale;
+
+                drawGridAndAxes(worldLeft, worldRight, worldTop, worldBottom);
+                drawUserCircles();
+                drawRandomCircles();
+
+                ctx.restore();
+            }
+
+            function drawGridAndAxes(left, right, top, bottom) {
+                ctx.lineWidth = 1.5 / scale; 
+                ctx.strokeStyle = 'darkgray';
+
+                const minX = Math.floor(left); const maxX = Math.ceil(right);
+                const minY = Math.floor(top); const maxY = Math.ceil(bottom);
+
+                ctx.beginPath();
+                for (let x = minX; x <= maxX; x++) {
+                    if (x >= -100 && x <= 100) {
+                        ctx.moveTo(x, bottom); ctx.lineTo(x, top);
+                    }
+                }
+                for (let y = minY; y <= maxY; y++) {
+                    const mathY = -y;
+                    if (mathY >= -100 && mathY <= 100) {
+                        ctx.moveTo(left, y); ctx.lineTo(right, y);
+                    }
+                }
+                ctx.stroke();
+
+                ctx.lineWidth = 2 / scale; ctx.strokeStyle = 'black';
+                ctx.beginPath(); ctx.moveTo(left, 0); ctx.lineTo(right, 0); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(0, top); ctx.lineTo(0, bottom); ctx.stroke();
+
+                let step = 1;
+                if (scale < 10) step = 5;
+                if (scale < 2) step = 10;
+                if (scale < 0.5) step = 50;
+
+                ctx.fillStyle = 'black';
+                ctx.font = `${10 / scale}px Arial`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                const tickOffset = 5 / scale;
+
+                for (let x = Math.floor(minX / step) * step; x <= maxX; x += step) {
+                    if (x !== 0 && x >= -100 && x <= 100) {
+                        ctx.beginPath(); ctx.moveTo(x, -tickOffset); ctx.lineTo(x, tickOffset); ctx.stroke();
+                        ctx.fillText(x, x, tickOffset * 3);
+                    }
+                }
+                ctx.textAlign = 'right';
+                for (let y = Math.floor(minY / step) * step; y <= maxY; y += step) {
+                    const mathY = -y;
+                    if (mathY !== 0 && mathY >= -100 && mathY <= 100) {
+                        ctx.beginPath(); ctx.moveTo(-tickOffset, y); ctx.lineTo(tickOffset, y); ctx.stroke();
+                        ctx.fillText(mathY, -tickOffset * 1.5, y);
+                    }
+                }
+                ctx.fillText('0', -tickOffset * 1.5, tickOffset * 3);
+            }
+
+            function drawUserCircles() {
+                const lineWidth = 4 / scale; 
+                for (const circle of userCircles) {
+                    if (circle) {
+                        ctx.strokeStyle = circle.color;
+                        ctx.lineWidth = lineWidth;
+                        ctx.beginPath();
+                        ctx.arc(circle.center.x, -circle.center.y, circle.radius, 0, 2 * Math.PI);
+                        ctx.stroke();
+                    }
+                }
+            }
+
+            function drawRandomCircles() {
+                if (!uploadedImage || randomCircles.length === 0) return;
+                const lineWidth = 2 / scale; 
+                
+                for (const circle of randomCircles) {
+                    const cx = circle.center.x;
+                    const cy = -circle.center.y; 
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.arc(cx, cy, circle.radius, 0, 2 * Math.PI);
+                    ctx.clip();
+
+                    const imgAspect = uploadedImage.width / uploadedImage.height;
+                    const diameter = 2 * circle.radius;
+                    let drawWidth, drawHeight;
+                    if (imgAspect > 1) {
+                        drawHeight = diameter; drawWidth = drawHeight * imgAspect;
+                    } else {
+                        drawWidth = diameter; drawHeight = drawWidth / imgAspect;
+                    }
+                    ctx.drawImage(uploadedImage, cx - drawWidth/2, cy - drawHeight/2, drawWidth, drawHeight);
+                    ctx.restore();
+
+                    ctx.strokeStyle = circle.color;
+                    ctx.setLineDash([6 / scale, 4 / scale]);
+                    ctx.lineWidth = lineWidth;
+                    ctx.beginPath();
+                    ctx.arc(cx, cy, circle.radius, 0, 2 * Math.PI);
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+                }
+            }
+
+            // ===================================
+            // 5. 隨機生成與重設功能
+            // ===================================
+
+            // 開始生成 (新回合)
+            document.getElementById('start-random-btn').addEventListener('click', () => {
+                generateAndDrawRandomCircles();
+            });
+
+            // 重設按鈕 (清除積分與圓形)
+            document.getElementById('reset-game-btn').addEventListener('click', () => {
+                // 1. 積分歸零
+                globalScore = 0;
+                totalScoreSpan.textContent = "0";
+
+                // 2. 清除隨機圓
+                randomCircles = [];
+
+                // 3. 重置回合狀態 (解除鎖定)
+                resetRoundStatus();
+                
+                // 4. 重繪
+                draw();
+            });
+
+            function resetRoundStatus() {
+                // 重置內部狀態
+                roundSolvedStatus = [false, false, false, false, false, false];
+                roundSolvedCount = 0;
+
+                // 重置 UI (移除綠色背景，啟用輸入)
+                const inputs = document.querySelectorAll('.input-group input');
+                inputs.forEach(input => {
+                    input.classList.remove('solved');
+                    input.disabled = false;
+                });
+            }
+
+            function generateAndDrawRandomCircles() {
+                // 每次新回合，都要重置回合解題狀態 (解除鎖定)
+                // 但 *不* 重置總積分 (globalScore)
+                resetRoundStatus();
+
+                const helper = {
+                    randInt: () => Math.floor(Math.random() * 25) - 12,
+                    randChoice: (arr) => arr[Math.floor(Math.random() * arr.length)]
+                };
+
+                let circles = [];
+                let attempts = 0;
+
+                while (attempts < 20000) {
+                    attempts++;
+                    circles = [];
+                    // C1
+                    let c1;
+                    while(true){
+                        const x = helper.randInt(); const y = helper.randInt();
+                        const r_sq = x*x + y*y;
+                        if(possible_r_squared.includes(r_sq)){ c1 = {x, y, r: Math.sqrt(r_sq)}; break; }
+                    }
+                    circles.push(c1);
+                    // C2
+                    let c2;
+                    while(true){
+                        const r2_sq = helper.randChoice(int_r_squared);
+                        const r2 = Math.sqrt(r2_sq);
+                        const x = helper.randInt(); const y = helper.randInt();
+                        if(x===r2 || y===r2){ c2 = {x, y, r: r2}; break; }
+                    }
+                    circles.push(c2);
+                    // C3-C6
+                    for(let i=0; i<4; i++){
+                        const x = helper.randInt(); const y = helper.randInt();
+                        const r_sq = helper.randChoice(possible_r_squared);
+                        circles.push({x, y, r: Math.sqrt(r_sq)});
+                    }
+                    // Separation check
+                    let allSeparate = true;
+                    for(let i=0; i<6; i++){
+                        for(let j=i+1; j<6; j++){
+                            const d2 = (circles[i].x - circles[j].x)**2 + (circles[i].y - circles[j].y)**2;
+                            const rSum2 = (circles[i].r + circles[j].r)**2;
+                            if(d2 <= rSum2) { allSeparate = false; break; }
+                        }
+                        if(!allSeparate) break;
+                    }
+                    // Radius check (max 2 same)
+                    let radiiOK = false;
+                    if(allSeparate){
+                        const counts = {}; let pass = true;
+                        circles.forEach(c => {
+                            counts[c.r] = (counts[c.r] || 0) + 1;
+                            if(counts[c.r] > 2) pass = false;
+                        });
+                        if(pass) radiiOK = true;
+                    }
+                    if(allSeparate && radiiOK) break;
+                }
+
+                if(attempts >= 20000) { alert("生成失敗，請重試"); return; }
+
+                const shuffledColors = [...userCircleColors].sort(() => 0.5 - Math.random());
+                randomCircles = circles.map((c, i) => ({
+                    center: { x: c.x, y: c.y },
+                    radius: c.r,
+                    color: shuffledColors[i]
+                }));
+
+                draw();
+            }
+
+            // ===================================
+            // 6. 互動 (Zoom/Pan) - 改進觸控支援
+            // ===================================
+            
+            // 鼠標滾輪縮放 (保持原有功能)
+            canvas.addEventListener('wheel', (e) => {
+                e.preventDefault();
+                const rect = canvas.getBoundingClientRect();
+                const mouseX = e.clientX - rect.left;
+                const mouseY = e.clientY - rect.top;
+                const worldX_before = (mouseX - offsetX) / scale;
+                const worldY_before = (mouseY - offsetY) / scale;
+                const newScale = e.deltaY < 0 ? scale * 1.1 : scale / 1.1;
+                scale = Math.max(Math.min(canvas.width, canvas.height)/200, Math.min(newScale, 100));
+                offsetX = mouseX - worldX_before * scale;
+                offsetY = mouseY - worldY_before * scale;
+                draw();
+            });
+
+            // 鼠標拖拽 (保持原有功能)
+            canvas.addEventListener('mousedown', (e) => {
+                isDragging = true;
+                lastMouseX = e.clientX;
+                lastMouseY = e.clientY;
+                canvas.style.cursor = 'grabbing';
+            });
+            canvas.addEventListener('mousemove', (e) => {
+                if(isDragging){
+                    offsetX += e.clientX - lastMouseX;
+                    offsetY += e.clientY - lastMouseY;
+                    lastMouseX = e.clientX;
+                    lastMouseY = e.clientY;
+                    draw();
+                }
+            });
+            canvas.addEventListener('mouseup', () => { isDragging = false; canvas.style.cursor = 'grab'; });
+            canvas.addEventListener('mouseleave', () => { isDragging = false; canvas.style.cursor = 'default'; });
+
+            // ===================================
+            // 改進：觸控事件處理 - 允許頁面滾動
+            // ===================================
+            
+            // 觸控開始
+            canvas.addEventListener('touchstart', (e) => {
+                // 只在多點觸控時阻止默認行為
+                if (e.touches.length > 1) {
+                    e.preventDefault();
+                }
+                
+                // 單指觸控 - 平移
+                if (e.touches.length === 1) {
+                    isDragging = true;
+                    lastMouseX = e.touches[0].clientX;
+                    lastMouseY = e.touches[0].clientY;
+                }
+                // 雙指觸控 - 縮放
+                else if (e.touches.length === 2) {
+                    isDragging = false;
+                    isPinching = true;
+                    
+                    // 計算初始兩指距離
+                    const touch1 = e.touches[0];
+                    const touch2 = e.touches[1];
+                    initialPinchDistance = Math.hypot(
+                        touch2.clientX - touch1.clientX,
+                        touch2.clientY - touch1.clientY
+                    );
+                    
+                    // 保存初始狀態
+                    initialScale = scale;
+                    initialOffsetX = offsetX;
+                    initialOffsetY = offsetY;
+                    
+                    // 計算縮放中心點
+                    const centerX = (touch1.clientX + touch2.clientX) / 2;
+                    const centerY = (touch1.clientY + touch2.clientY) / 2;
+                    
+                    // 保存縮放中心點的世界坐標
+                    const rect = canvas.getBoundingClientRect();
+                    const centerCanvasX = centerX - rect.left;
+                    const centerCanvasY = centerY - rect.top;
+                    lastMouseX = centerCanvasX;
+                    lastMouseY = centerCanvasY;
+                }
+            });
+            
+            // 觸控移動
+            canvas.addEventListener('touchmove', (e) => {
+                // 只在多點觸控時阻止默認行為，允許單指觸控滾動頁面
+                if (e.touches.length > 1) {
+                    e.preventDefault();
+                }
+                
+                // 單指觸控 - 平移
+                if (e.touches.length === 1 && isDragging) {
+                    const touch = e.touches[0];
+                    offsetX += touch.clientX - lastMouseX;
+                    offsetY += touch.clientY - lastMouseY;
+                    lastMouseX = touch.clientX;
+                    lastMouseY = touch.clientY;
+                    draw();
+                }
+                // 雙指觸控 - 縮放
+                else if (e.touches.length === 2 && isPinching) {
+                    const touch1 = e.touches[0];
+                    const touch2 = e.touches[1];
+                    
+                    // 計算當前兩指距離
+                    const currentPinchDistance = Math.hypot(
+                        touch2.clientX - touch1.clientX,
+                        touch2.clientY - touch1.clientY
+                    );
+                    
+                    // 計算縮放比例
+                    const pinchScale = currentPinchDistance / initialPinchDistance;
+                    const newScale = initialScale * pinchScale;
+                    
+                    // 限制縮放範圍
+                    scale = Math.max(Math.min(canvas.width, canvas.height)/200, Math.min(newScale, 100));
+                    
+                    // 計算縮放中心點
+                    const centerX = (touch1.clientX + touch2.clientX) / 2;
+                    const centerY = (touch1.clientY + touch2.clientY) / 2;
+                    
+                    // 計算縮放中心點的世界坐標
+                    const rect = canvas.getBoundingClientRect();
+                    const centerCanvasX = centerX - rect.left;
+                    const centerCanvasY = centerY - rect.top;
+                    
+                    // 計算縮放前該中心點對應的世界坐標
+                    const worldX_before = (centerCanvasX - initialOffsetX) / initialScale;
+                    const worldY_before = (centerCanvasY - initialOffsetY) / initialScale;
+                    
+                    // 調整offset，使得縮放後該點的世界坐標不變
+                    offsetX = centerCanvasX - worldX_before * scale;
+                    offsetY = centerCanvasY - worldY_before * scale;
+                    
+                    draw();
+                }
+            });
+            
+            // 觸控結束
+            canvas.addEventListener('touchend', (e) => {
+                if (e.touches.length === 0) {
+                    isDragging = false;
+                    isPinching = false;
+                    initialPinchDistance = 0;
+                } else if (e.touches.length === 1) {
+                    // 從雙指變為單指，重置狀態
+                    isPinching = false;
+                    isDragging = true;
+                    lastMouseX = e.touches[0].clientX;
+                    lastMouseY = e.touches[0].clientY;
+                }
+            });
+
+            // 初始
+            scale = Math.min(canvas.width, canvas.height) / 48;
+            draw();
+        });
+    </script>
+</body>
+</html>
